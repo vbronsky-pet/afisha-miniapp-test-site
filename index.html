@@ -1,0 +1,919 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Детская афиша САО, СЗАО и ЦАО</title>
+<meta name="description" content="Детская афиша САО, СЗАО и ЦАО: события на месяц вперёд, как добраться и билеты.">
+<!-- Mini App. Только WebApp.ready()/expand() внутри Telegram. Меню бота, webhook и публикация отсюда не вызываются. -->
+<!-- TH-24b: копия telegram-web-app.js с нашего домена (vendor/, скачана 03.12.2026 11:39 МСК, md5 59551cf10698164710f684b1eafd8b4f); если не загрузилась — внешняя, без блокировки рендера -->
+<script src="vendor/telegram-web-app.js" async onerror="(function(){var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;document.head.appendChild(s);})()"></script>
+<script>
+/* TH-24b. Общий надёжный путь для всех ссылок наружу (кнопка «Наш канал», «Подписаться», «Как добраться», «Купить билет»).
+   Порядок: 1) Telegram.WebApp (openTelegramLink для t.me, openLink для остальных);
+   2) без библиотеки — мост клиента напрямую, как Utils/WebView.postEvent в telegram-web-app.js:
+      TelegramWebviewProxy.postEvent (iOS и Android), window.webkit.messageHandlers.performAction (iOS, тот же формат, что у прокси iOS),
+      external.notify (Windows), postMessage родителю (web.telegram.org);
+   3) вне Telegram — window.open, если заблокирован — переход в этой вкладке.
+   Только на iOS после 1)/2) для ссылок t.me через ~450 мс — запасной переход tg://resolve?domain=…, если страница не ушла в фон
+   (visibilitychange/pagehide/blur не сработали). */
+(function(){
+  function tw(){ return window.Telegram && window.Telegram.WebApp; }
+  function tgParams(){
+    try{ if(/tgWebAppData=/.test(location.hash)) return true; }catch(e){}
+    try{ if(sessionStorage.getItem('__telegram__initParams')) return true; }catch(e){}
+    return false;
+  }
+  function post(type,data){
+    var s=JSON.stringify(data);
+    try{ var P=window.TelegramWebviewProxy; if(P && typeof P.postEvent==='function'){ P.postEvent(type,s); return 'proxy'; } }catch(e){}
+    try{ var h=window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.performAction;
+         if(h && typeof h.postMessage==='function'){ h.postMessage({eventName:type,eventType:type,eventData:s}); return 'webkit'; } }catch(e){}
+    try{ if(window.external && 'notify' in window.external){ window.external.notify(JSON.stringify({eventType:type,eventData:data})); return 'external'; } }catch(e){}
+    try{ if(window.parent && window.parent!==window && tgParams()){ window.parent.postMessage(JSON.stringify({eventType:type,eventData:data}),'*'); return 'iframe'; } }catch(e){}
+    return '';
+  }
+  function tme(u){ try{ var a=new URL(u, location.href); return /^(www\.)?(t\.me|telegram\.me|telegram\.dog)$/i.test(a.hostname) ? a : null; }catch(e){ return null; } }
+  var IOS=/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+  var left=false;
+  document.addEventListener('visibilitychange',function(){ if(document.hidden) left=true; });
+  window.addEventListener('pagehide',function(){ left=true; });
+  window.addEventListener('blur',function(){ left=true; });
+  /* Запасной переход на iOS — схема tg://resolve: Telegram iOS открывает её сам, а если не откроет, WebView просто остаётся
+     на афише (переход на https://t.me мог бы заменить афишу веб-страницей t.me). */
+  function iosFallback(path){
+    if(!IOS) return;
+    var m=/^\/([A-Za-z0-9_]{4,64})\/?$/.exec(path); if(!m) return;
+    var u='tg://resolve?domain='+m[1];
+    left=false;
+    setTimeout(function(){ if(!left && !document.hidden){ window.__afishaFallback=u; if(window.__afishaNoNav) return; /* только для автотестов */ try{ location.href=u; }catch(e){} } },450);
+  }
+  function openNew(u){
+    var w=null;
+    try{ w=window.open(u,'_blank'); if(w){ try{ w.opener=null; }catch(e){} } }catch(e){}
+    if(!w) location.href=u;
+    return 'browser';
+  }
+  function openTg(u){
+    var a=tme(u); if(!a) return openExt(u);
+    var path=a.pathname+a.search, full='https://t.me'+path, t=tw();
+    if(t && t.initData && typeof t.openTelegramLink==='function'){
+      try{ t.openTelegramLink(full); iosFallback(a.pathname); return 'lib'; }catch(e){}
+    }
+    var how=post('web_app_open_tg_link',{path_full:path});
+    if(how){ iosFallback(a.pathname); return how; }
+    return openNew(full);
+  }
+  function openExt(u){
+    if(!u) return '';
+    if(tme(u)) return openTg(u);
+    var t=tw();
+    if(t && t.initData && typeof t.openLink==='function'){
+      try{ t.openLink(u,{try_instant_view:false}); return 'lib'; }catch(e){}
+    }
+    var how=post('web_app_open_link',{url:u});
+    if(how) return how;
+    return openNew(u);
+  }
+  /* Основной клик без модификаторов — перехватываем; средний/ctrl/правый — по умолчанию браузера */
+  function plainClick(ev){ return !ev || ev.type!=='click' || (ev.button===0 && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey); }
+  window.AfishaLinks={openTg:openTg,openExt:openExt,post:post,plainClick:plainClick};
+})();
+</script>
+<style>
+/* Все размеры — в пикселях эталона 576×1024 (miniapp_v5_screen_color_vyhodnye.png ÷ 1.875),
+   1 px эталона = var(--u). Экран масштабируется по ширине. */
+:root{
+  --u: calc(min(100vw, 600px) / 576);
+  /* Цвета сняты пипеткой с эталона; в скобках — ориентир из брифа (обложка выходных A) */
+  --bg-channel:#0a1a31;   /* фон канала/статус-бара (ночное синее #0E254A) */
+  --bg-sheet:#11213a;     /* шторка (#213049 / #0E254A) */
+  --sheet-edge:#2f3953;   /* кромка шторки (#2F3953) */
+  --handle:#917560;
+  --text-light:#fff6ec;
+  --text-muted:#cdccd3;
+  --text-sub:#858a96;
+  --label:#d9dbdc;
+  --plate:#fdfcf9;        /* светлые плашки */
+  --card:#fef9f6;         /* светлые карточки */
+  --ink:#2a1418;          /* тёмный текст на плашках */
+  --ink-meta:#5a4c49;
+  --sel:#4a262d;          /* нажатое: тёмное бордо (сэмпл #44252c…#522e35; бриф #8E1F3A/#891430) */
+  --sel-border:#8e6e5b;   /* тёплая обводка нажатого */
+  --btn:#46232a;          /* «Как добраться» */
+  --glow:#f9d9a0;         /* тёплый огонёк */
+  --dot:#f2ad43;
+  --icon-empty:#dac9c1;
+  /* Обои Mini App. По умолчанию 2 «сцена» v8. DEFAULT_BG=2 → v8 (без HTML-логотипа, --stage-end: 598); ?bg=2v8 — тоже v8; ?bg=2v10 — v10, ?bg=2v9 — v9; ?bg=2v7 — v7 (с HTML-логотипом, --stage-end: 450); ?bg=2v6 — v6; ?bg=2v5 — v5; ?bg=2v4 — v4; ?bg=2v3 — v3; ?bg=2v2 — v2; ?bg=2old — прежние обои 2; ?bg=3 — «кулисы». */
+  --app-bg-image:url("bg/miniapp_theatre_2_v8.webp");
+  --app-bg-position:center top;
+  --bg-scale:1;
+  --stage-end:450; /* сразу под рампой сцены (низ пола ~442), без наезда на героев */
+  --logo-cy:196; /* центр логотипа на сцене, image y, между гирляндой и героями */
+  --logo-d:96;   /* диаметр логотипа в пикселях обоев 1080×1920 */
+  --chrome-h:calc(var(--u)*116);
+  --card-fill:rgba(254,249,246,.95);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background-color:var(--bg-channel);min-height:100%;overflow-x:hidden}
+body{font-family:"Inter","Golos Text",-apple-system,system-ui,Roboto,sans-serif;color:var(--text-light);
+  -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;background:transparent}
+/* Отдельный слой: position:fixed + cover. Надёжнее, чем body::before с z-index:-1 (тот прячется под background-color). */
+.app-bg{position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:var(--app-bg-image);background-position:var(--app-bg-position,center top);background-size:cover;background-repeat:no-repeat}
+.screen{position:relative;z-index:1;width:calc(var(--u)*576);min-height:calc(var(--u)*1024);margin:0 auto;
+  background:transparent;overflow:hidden}
+button{font:inherit;border:0;background:none;color:inherit;cursor:pointer}
+
+/* ---- Макет «канала» под шторкой (скрывается внутри Telegram) ---- */
+.statusbar{height:calc(var(--u)*40);display:flex;align-items:center;justify-content:space-between;
+  padding:0 calc(var(--u)*30) 0 calc(var(--u)*28);font-weight:600;font-size:calc(var(--u)*20)}
+.statusbar .icons{display:flex;gap:calc(var(--u)*8);align-items:center}
+.statusbar svg{height:calc(var(--u)*16);fill:#fff}
+.chhead{height:calc(var(--u)*76);display:flex;align-items:center;padding:0 calc(var(--u)*24)}
+.chhead .back{box-sizing:content-box;flex:none;width:max(32px,calc(var(--u)*32));height:max(32px,calc(var(--u)*32));padding:4px;margin-right:calc(var(--u)*4);stroke:#fff6ec;filter:drop-shadow(0 1px 2px rgba(0,0,0,.85));overflow:visible}
+.avatar{width:calc(var(--u)*52);height:calc(var(--u)*52);border-radius:50%;flex:none;
+  overflow:hidden;box-sizing:border-box;padding:0;
+  background:#025877;
+  box-shadow:inset 0 0 0 calc(var(--u)*1.5) rgba(255,255,255,.12);
+  display:flex;align-items:center;justify-content:center}
+.avatar img{width:88%;height:88%;object-fit:contain;display:block;border:0}
+.chtitle{margin-left:calc(var(--u)*13);flex:1;line-height:1}
+.chtitle b{display:block;font-weight:500;font-size:calc(var(--u)*21);color:#f6e6d2}
+.chtitle span{display:block;margin-top:calc(var(--u)*10);font-size:calc(var(--u)*15);color:var(--text-sub)}
+.chhead .ic{margin-left:auto;width:calc(var(--u)*26);height:calc(var(--u)*26);stroke:#b6bac4;fill:none;stroke-width:2}
+.chhead .dots{margin-left:calc(var(--u)*14);width:calc(var(--u)*8);height:calc(var(--u)*26);fill:#b6bac4}
+html.in-telegram body, body.in-telegram{--chrome-h:0px}
+html.in-telegram .statusbar, html.in-telegram .chhead,
+body.in-telegram .statusbar, body.in-telegram .chhead{display:none}
+
+/* ---- Шторка ---- */
+.sheet{position:relative;background:transparent;border-radius:calc(var(--u)*22) calc(var(--u)*22) 0 0;
+  margin-top:max(0px, calc(var(--stage-end) * var(--bg-scale) * 1px - var(--chrome-h)));
+  min-height:calc(var(--u)*904);padding:calc(var(--u)*4) calc(var(--u)*18) calc(var(--u)*30 + 56px) calc(var(--u)*16)}
+.weekline h1,.weekline .cur,.week-nav,.label{text-shadow:0 1px 4px rgba(0,0,0,.85)}
+.handle{width:calc(var(--u)*90);height:calc(var(--u)*6);border-radius:9px;background:var(--handle);margin:0 auto calc(var(--u)*2)}
+.stage-logo{position:fixed;left:50%;top:calc(var(--logo-cy) * var(--bg-scale) * 1px);
+  width:calc(var(--logo-d) * var(--bg-scale) * 1px);height:calc(var(--logo-d) * var(--bg-scale) * 1px);
+  margin:0;transform:translate(-50%,-50%);z-index:3;pointer-events:none;box-sizing:border-box;
+  border-radius:50%;overflow:hidden;background:#025877;
+  box-shadow:0 0 0 calc(var(--bg-scale)*2px) rgba(255,246,236,.4), 0 2px 10px rgba(0,0,0,.45), 0 0 16px rgba(249,217,160,.4);
+  display:flex;align-items:center;justify-content:center}
+.stage-logo img{width:88%;height:88%;object-fit:contain;display:block;border:0}
+[data-bg="2"] .stage-logo,
+[data-bg="2v8"] .stage-logo,
+[data-bg="2v9"] .stage-logo,
+[data-bg="2v10"] .stage-logo{display:none}
+[data-bg="2"],
+[data-bg="2v8"],
+[data-bg="2v9"],
+[data-bg="2v10"]{--stage-end:598;} /* дефолт/v8/v9/v10: сцена и герои ниже, чем на v7 (рампа ~574–590) */
+.weekline{display:flex;justify-content:space-between;align-items:center;flex-wrap:nowrap;gap:calc(var(--u)*6);margin-top:calc(var(--u)*2);padding:0;min-width:0}
+.weekline .week-range{display:flex;align-items:center;gap:calc(var(--u)*2);min-width:0;flex:1 1 auto}
+.weekline h1{font-weight:700;font-size:clamp(12px, calc(var(--u)*17), 16px);color:#fff;white-space:nowrap;min-width:0}
+.week-nav{box-sizing:border-box;position:relative;flex:none;
+  min-width:28px;min-height:32px;width:28px;height:32px;
+  display:inline-flex;align-items:center;justify-content:center;padding:0;margin:0;
+  font-size:calc(var(--u)*26);font-weight:700;line-height:1;color:#fff;opacity:1;
+  background:transparent;border-radius:6px;box-shadow:none}
+.week-nav::after{content:"";position:absolute;inset:0;min-width:28px;min-height:32px}
+.week-nav:disabled{opacity:.35;cursor:default}
+.weekline .cur{font-size:clamp(11px, calc(var(--u)*14.5), 14px);color:#fff6ec;white-space:nowrap;margin-left:auto;flex:0 0 auto}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:calc(var(--u)*6.5);margin-top:calc(var(--u)*8)}
+.day{position:relative;box-sizing:border-box;min-height:40px;height:max(40px,calc(var(--u)*70));border-radius:calc(var(--u)*10);background:var(--plate);color:var(--ink);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.day small{font-size:calc(var(--u)*13);font-weight:600;color:#55484a}
+.day b{font-weight:700;font-size:calc(var(--u)*22);margin-top:calc(var(--u)*5)}
+.day.mark::after{content:"";position:absolute;bottom:calc(var(--u)*4);left:50%;width:calc(var(--u)*6);height:calc(var(--u)*6);
+  margin-left:calc(var(--u)*-3);border-radius:50%;background:var(--dot)}
+.sel{background:var(--sel)!important;color:#fff6ec!important;
+  box-shadow:0 0 0 calc(var(--u)*1.5) var(--sel-border), 0 0 calc(var(--u)*12) calc(var(--u)*1) rgba(249,190,120,.45)}
+.day.sel small{color:#e9d6cf}
+.day:disabled{opacity:.35;cursor:default}
+.label{font-size:calc(var(--u)*13.5);color:var(--label);margin-top:calc(var(--u)*12)}
+.chips{display:flex;flex-wrap:wrap;gap:calc(var(--u)*14) calc(var(--u)*9);margin-top:calc(var(--u)*7)}
+.chip{height:calc(var(--u)*36);padding:0 calc(var(--u)*13);border-radius:999px;background:var(--plate);color:var(--ink);
+  font-size:calc(var(--u)*15.5);line-height:1;white-space:nowrap}
+.chips.rub{gap:calc(var(--u)*14) calc(var(--u)*11)}
+.age .chip:first-child{padding:0 calc(var(--u)*12)}
+
+/* ---- Карточки ---- */
+.cards{margin:calc(var(--u)*13) 0 0 calc(var(--u)*-5);display:flex;flex-direction:column;gap:calc(var(--u)*10)}
+.card{background:var(--card-fill);color:var(--ink);border-radius:calc(var(--u)*10);
+  min-height:calc(var(--u)*196);
+  padding:calc(var(--u)*8);position:relative;
+  display:flex;align-items:flex-start;gap:calc(var(--u)*12);
+  box-shadow:0 calc(var(--u)*2) calc(var(--u)*10) rgba(0,0,0,.22)}
+.card .thumb{flex:none;width:calc(var(--u)*180);height:calc(var(--u)*180);border-radius:calc(var(--u)*10);
+  background:#e4d4cb;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center}
+.card .thumb[data-fallback="rubric"]{background:#4a262d;color:#fff6ec}
+.card .thumb[data-rub="Музеи"][data-fallback="rubric"]{background:#2b3d5c}
+.card .thumb[data-rub="Театры"][data-fallback="rubric"]{background:#6b2a36}
+.card .thumb[data-rub="Спорт"][data-fallback="rubric"]{background:#7a4e22}
+.card .thumb[data-rub="Мастер-классы"][data-fallback="rubric"]{background:#6a3a2c}
+.card .thumb[data-rub="Библиотеки"][data-fallback="rubric"]{background:#3a4f55}
+.card .thumb[data-rub="Концерты"][data-fallback="rubric"]{background:#5a2a40}
+.card .thumb[data-rub="Праздники и экскурсии"][data-fallback="rubric"]{background:#6a4a1e}
+.card .thumb[data-rub="Новый год"][data-fallback="rubric"]{background:#5a2430}
+.card .thumb[data-rub="Маршруты"][data-fallback="rubric"]{background:#1c3354}
+.card .thumb .photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;display:block}
+.card .thumb .site-ico{width:78%;height:78%;object-fit:contain;display:block}
+.card .thumb .rub-mark{font-weight:700;font-size:calc(var(--u)*44);line-height:1;letter-spacing:-0.04em;opacity:.92}
+.card .body{flex:1;min-width:0}
+.card h2{font-weight:700;font-size:calc(var(--u)*17.5);line-height:calc(var(--u)*22);color:#3a161d;
+  overflow-wrap:anywhere;word-break:break-word}
+.card .meta{margin-top:calc(var(--u)*7);font-size:calc(var(--u)*13);color:var(--ink-meta);overflow-wrap:anywhere}
+.card .meta i{font-style:normal;margin:0 calc(var(--u)*6);color:#9a8c88}
+.go,.buy{display:flex;align-items:center;justify-content:center;margin:calc(var(--u)*10) 0 0 0;
+  width:calc(100% - 44px);height:calc(var(--u)*32);border-radius:calc(var(--u)*7);background:var(--btn);color:#fff0f2;
+  font:inherit;font-size:calc(var(--u)*14);font-weight:500;line-height:1;
+  text-decoration:none;border:0;cursor:pointer;box-sizing:border-box;
+  box-shadow:0 0 0 calc(var(--u)*1) rgba(214,160,110,.6), 0 0 calc(var(--u)*12) calc(var(--u)*2) rgba(249,210,150,.85)}
+.buy{margin-top:calc(var(--u)*8)}
+.empty{color:var(--text-muted);font-size:calc(var(--u)*15);text-align:center;padding:calc(var(--u)*40) 0}
+.empty-dates{display:flex;flex-wrap:wrap;justify-content:center;gap:calc(var(--u)*10) calc(var(--u)*8);margin-top:calc(var(--u)*16)}
+.empty-jump{height:calc(var(--u)*36);padding:0 calc(var(--u)*13);border:0;border-radius:999px;background:var(--plate);color:var(--ink);
+  font-size:calc(var(--u)*13);font-weight:600;cursor:pointer}
+.home{width:calc(var(--u)*90);height:calc(var(--u)*5);border-radius:9px;background:var(--handle);
+  margin:calc(var(--u)*20) auto 0}
+.to-top{position:fixed;z-index:40;right:8px;bottom:calc(12px + env(safe-area-inset-bottom, 0px));
+  width:42px;height:42px;padding:0;border-radius:50%;
+  border:1.5px solid rgba(142,31,58,.95);background:rgba(10,26,49,.75);color:#fff6ec;
+  box-shadow:0 0 0 1px rgba(142,110,91,.35), 0 2px 8px rgba(0,0,0,.35);
+  display:flex;align-items:center;justify-content:center;
+  opacity:0;visibility:hidden;pointer-events:none;cursor:pointer;
+  -webkit-tap-highlight-color:transparent}
+.to-top.is-on{opacity:.75;visibility:visible;pointer-events:auto}
+.to-top:active{opacity:1}
+.to-top svg{display:block;width:20px;height:20px}
+/* Кнопка «Наш канал» (TH-23/TH-24): готовая картинка Евгения btn-channel-v6.png (тёмно-синяя v6, 1166×214, тень внутри картинки; прежняя btn-channel.png оставлена для отката).
+   TH-24: закреплена внизу экрана поверх ленты (z-index 45: выше карточек и стрелки, ниже экрана подписки z 60).
+   Отступ снизу учитывает safe-area устройства и Telegram (--tg-*-safe-area-inset-bottom ставит telegram-web-app.js). */
+:root{--cb-w:min(calc(var(--u)*576), 100vw);--cb-h:calc(var(--cb-w) * 214 / 1166);
+  --cb-bottom:calc(max(8px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px))}
+.channel-wrap{position:fixed;z-index:45;left:0;right:0;bottom:var(--cb-bottom);display:flex;justify-content:center;pointer-events:none}
+.channel-btn{display:block;width:var(--cb-w);max-width:600px;pointer-events:auto;text-decoration:none;cursor:pointer;line-height:0;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:transform .08s ease,filter .08s ease}
+.channel-btn img{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none;user-select:none;-webkit-user-select:none}
+.channel-btn:active,.channel-btn.is-pressed{transform:translateY(1px) scale(.99);filter:brightness(.94)}
+.channel-btn:focus-visible{outline:2px solid var(--glow);outline-offset:-6px;border-radius:calc(var(--u)*22)}
+/* Лента не уходит под кнопку: снизу место под кнопку и её отступ; стрелка «Наверх» — над кнопкой */
+.sheet{padding-bottom:calc(var(--u)*24 + var(--cb-h) + var(--cb-bottom))}
+.to-top{bottom:calc(var(--cb-bottom) + var(--cb-h) + 6px)}
+body.gate-on .channel-wrap{display:none!important}
+/* Экран «подпишитесь на канал» (TH-21, тест). Пока идёт проверка или экран открыт, афиша скрыта и не загружена. */
+body.gate-on .screen,body.gate-on .to-top{display:none!important}
+.gate{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;
+  background:rgba(10,26,49,.55);-webkit-overflow-scrolling:touch;overflow:auto}
+.gate[hidden]{display:none}
+.gate-card{width:100%;max-width:340px;box-sizing:border-box;padding:26px 22px 22px;border-radius:22px;background:var(--card);color:var(--ink);
+  text-align:center;box-shadow:0 0 0 1px rgba(142,110,91,.45),0 10px 30px rgba(0,0,0,.45)}
+.gate-logo{width:64px;height:64px;border-radius:50%;display:block;margin:0 auto 12px;object-fit:cover}
+.gate-title{margin:0 0 10px;font-size:21px;line-height:1.2;font-weight:700}
+.gate-text{margin:0 0 18px;font-size:15px;line-height:1.4;color:var(--ink-meta)}
+.gate-note{margin:12px 0 0;font-size:13px;line-height:1.35;color:var(--ink-meta);min-height:1px}
+.gate-btn{display:block;width:100%;box-sizing:border-box;min-height:46px;padding:11px 14px;border:0;border-radius:14px;font:inherit;font-size:16px;font-weight:600;cursor:pointer;
+  background:var(--btn);color:#fff6ec;-webkit-tap-highlight-color:transparent}
+.gate-btn.alt{margin-top:10px;background:transparent;color:var(--ink);border:1.5px solid var(--sel-border)}
+.gate-btn[disabled]{opacity:.6;cursor:default}
+.gate-spin{display:none;margin:0 auto 14px;width:28px;height:28px;border:3px solid rgba(70,35,42,.25);border-top-color:var(--btn);border-radius:50%;animation:gate-rot .9s linear infinite}
+.gate.is-checking .gate-spin{display:block}
+.gate.is-checking .gate-title,.gate.is-checking .gate-text,.gate.is-checking .gate-btn,.gate.is-checking .gate-logo{display:none}
+.gate.is-checking .gate-note{font-size:15px;margin:0}
+@keyframes gate-rot{to{transform:rotate(360deg)}}
+</style>
+<script>
+/* Обои теста: по умолчанию 2 «сцена» v8. DEFAULT_BG=2 и ?bg=2 / ?bg=2v8 — v8 (без HTML-логотипа, --stage-end: 598); ?bg=2v10 — v10, ?bg=2v9 — v9; ?bg=2v7 — v7 (с HTML-логотипом, --stage-end: 450); ?bg=2v6 — v6; ?bg=2v5 — v5; ?bg=2v4 — v4; ?bg=2v3 — v3; ?bg=2v2 — v2; ?bg=2old — прежние обои 2; ?bg=3 — «кулисы». ?bgpos= — просмотр сдвига фона. ?tg=1 — эмуляция шапки Telegram (скрыты .statusbar и .chhead). */
+window.DEFAULT_BG=2;
+window.BG_SRC={2:'bg/miniapp_theatre_2_v8.webp','2v10':'bg/miniapp_theatre_2_v10.webp','2v9':'bg/miniapp_theatre_2_v9.webp','2v8':'bg/miniapp_theatre_2_v8.webp','2v7':'bg/miniapp_theatre_2_v7.webp','2v6':'bg/miniapp_theatre_2_v6.webp','2v5':'bg/miniapp_theatre_2_v5.webp','2v4':'bg/miniapp_theatre_2_v4.webp','2v3':'bg/miniapp_theatre_2_v3.webp','2v2':'bg/miniapp_theatre_2_v2.webp',3:'bg/miniapp_theatre_3.webp','2old':'bg/miniapp_theatre_2.webp'};
+(function(){
+  const p=new URLSearchParams(location.search);
+  const q=p.get('bg');
+  const id=(q==='2v10'||q==='2v9'||q==='2v8'||q==='2v7'||q==='2v6'||q==='2v5'||q==='2v4'||q==='2v3'||q==='2v2'||q==='2old'||q==='3'||q==='2')?q:String(window.DEFAULT_BG);
+  const src=window.BG_SRC[id]||window.BG_SRC[window.DEFAULT_BG];
+  document.documentElement.style.setProperty('--app-bg-image','url("'+src+'")');
+  document.documentElement.setAttribute('data-bg',id);
+  const pos=p.get('bgpos');
+  const posOk=/^(?:center|left|right|top|bottom|-?\d+(?:\.\d+)?(?:px|%)?)(?:\s+(?:center|left|right|top|bottom|-?\d+(?:\.\d+)?(?:px|%)?))?$/;
+  if(pos&&posOk.test(pos.trim())){
+    document.documentElement.style.setProperty('--app-bg-position',pos.trim());
+    document.documentElement.setAttribute('data-bgpos',pos.trim());
+  }
+  function syncBgScale(){
+    const s=Math.max(innerWidth/1080, innerHeight/1920);
+    document.documentElement.style.setProperty('--bg-scale', String(s));
+  }
+  syncBgScale();
+  addEventListener('resize', syncBgScale);
+  if(p.get('tg')==='1') document.documentElement.classList.add('in-telegram');
+})();
+</script>
+</head>
+<body class="gate-on">
+<script>if(new URLSearchParams(location.search).get('tg')==='1'){document.documentElement.classList.add('in-telegram');document.body.classList.add('in-telegram')}</script>
+<div class="app-bg" aria-hidden="true"></div>
+<div class="gate is-checking" id="gate" role="dialog" aria-live="polite" aria-label="Проверка подписки на канал">
+  <div class="gate-card">
+    <div class="gate-spin" aria-hidden="true"></div>
+    <img class="gate-logo" src="fallback/logo-channel.webp" alt="" width="64" height="64" onerror="this.onerror=null;this.src='fallback/logo-channel.png'">
+    <h2 class="gate-title" id="gateTitle">Афиша для подписчиков канала</h2>
+    <p class="gate-text" id="gateText">Подпишитесь на канал «Детская Афиша САО, СЗАО, ЦАО», и мы сразу покажем все события для вас и малышей. Это займёт пару секунд.</p>
+    <button type="button" class="gate-btn" id="gateSub">Подписаться</button>
+    <button type="button" class="gate-btn alt" id="gateRecheck">Я подписался(лась)</button>
+    <p class="gate-note" id="gateNote">Проверяем подписку…</p>
+  </div>
+</div>
+
+<div class="stage-logo" aria-hidden="true"><img src="fallback/logo-channel.webp" alt="" width="96" height="96" onerror="this.onerror=null;this.src='fallback/logo-channel.png'"></div>
+<div class="screen">
+  <!-- Макет канала (видно только вне Telegram) -->
+  <div class="statusbar"><span>18:44</span>
+    <span class="icons">
+      <svg viewBox="0 0 20 14"><rect x="0" y="9" width="3.5" height="5" rx="1"/><rect x="5.5" y="6" width="3.5" height="8" rx="1"/><rect x="11" y="3" width="3.5" height="11" rx="1"/><rect x="16.5" y="0" width="3.5" height="14" rx="1"/></svg>
+      <svg viewBox="0 0 20 15"><path d="M10 15l3-3.6a4.8 4.8 0 0 0-6 0zM3.3 7.4l1.9 2.3a7.6 7.6 0 0 1 9.6 0l1.9-2.3a10.6 10.6 0 0 0-13.4 0zM0 3.6l1.9 2.3a12.8 12.8 0 0 1 16.2 0L20 3.6a15.8 15.8 0 0 0-20 0z"/></svg>
+      <svg viewBox="0 0 30 15"><rect x="0.8" y="0.8" width="25" height="13.4" rx="3.5" fill="none" stroke="#fff" stroke-width="1.6"/><rect x="3" y="3" width="18" height="9" rx="1.8"/><rect x="27.5" y="5" width="2" height="5" rx="1"/></svg>
+    </span></div>
+  <div class="chhead">
+    <svg class="back" viewBox="0 0 24 24" fill="none" stroke="#fff6ec" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg>
+    <div class="avatar" aria-label="Логотип канала «Детская Афиша»"><img src="fallback/logo-channel.webp" alt="" width="52" height="52" onerror="this.onerror=null;this.src='fallback/logo-channel.png'"></div>
+    <svg class="ic" viewBox="0 0 24 24" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7"/><path d="M15.8 15.8L21 21"/></svg>
+    <svg class="dots" viewBox="0 0 8 26"><circle cx="4" cy="4" r="3.2"/><circle cx="4" cy="13" r="3.2"/><circle cx="4" cy="22" r="3.2"/></svg>
+  </div>
+
+  <!-- Шторка: первый экран мини-приложения -->
+  <main class="sheet">
+    <div class="handle"></div>
+    <div class="weekline"><div class="week-range"><button class="week-nav" data-dir="-1" aria-label="Предыдущая неделя">‹</button><h1 id="weekTitle">30 ноября – 6 декабря</h1><button class="week-nav" data-dir="1" aria-label="Следующая неделя">›</button></div><span class="cur" id="cur">Пн, 30 ноября</span></div>
+    <div class="days" id="days"></div>
+
+    <div class="label">Возраст</div>
+    <div class="chips age" data-group="age" data-mode="single"></div>
+    <div class="label">Район</div>
+    <div class="chips" data-group="district" data-mode="multi"></div>
+    <div class="label">Рубрики</div>
+    <div class="chips rub" data-group="rubric" data-mode="multi"></div>
+    <div class="label">Стоимость</div>
+    <div class="chips price" data-group="price" data-mode="toggle"></div>
+
+    <div class="cards" id="cards"></div>
+    <div class="home"></div>
+  </main>
+</div>
+<div class="channel-wrap" id="channelWrap">
+  <a class="channel-btn" id="channelBtn" href="https://t.me/afisha_deti_sao_svao" role="link" aria-label="Наш канал">
+    <img src="btn-channel-v6.png?v=ad8b3961" alt="Наш канал" width="1166" height="214" decoding="async" draggable="false">
+  </a>
+</div>
+<button type="button" class="to-top" id="toTop" aria-label="Наверх">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>
+</button>
+
+<script>
+/* Проверка подписки на @afisha_deti_sao_svao (TH-21, тест). Список событий не рендерится и events.js не грузится,
+   пока сервер (/api/subscription) не подтвердил подписку. Ошибка сети/таймаут/5xx — пускаем (fail-open).
+   Неверная подпись initData или открытие вне Telegram — сервер отвечает 403, показываем экран подписки.
+   Параметр ?gate=force|off только пересылается на сервер; решает сервер, и только на тестовом воркере. */
+(function(){
+  var CHANNEL_URL='https://t.me/afisha_deti_sao_svao';
+  var EVENTS_SRC="events.js?v=558424cbd01d";
+  var gate=document.getElementById('gate');
+  var started=false;
+  function tgw(){ return window.Telegram && window.Telegram.WebApp; }
+  function getInitData(){
+    var tw=tgw();
+    if(tw && tw.initData) return tw.initData;
+    try{ var v=new URLSearchParams(location.hash.replace(/^#/,'')).get('tgWebAppData'); if(v) return v; }catch(e){}
+    try{ var s=sessionStorage.getItem('__telegram__initParams'); if(s){ var o=JSON.parse(s); if(o && o.tgWebAppData) return o.tgWebAppData; } }catch(e){}
+    return '';
+  }
+  function startApp(){
+    if(started) return; started=true;
+    gate.hidden=true;
+    document.body.classList.remove('gate-on');
+    var s=document.createElement('script');
+    function run(){
+      var c=document.createElement('script');
+      c.text=document.getElementById('appCode').text;
+      document.body.appendChild(c);
+    }
+    s.onload=run; s.onerror=run; // без events.js приложение покажет пустой список, как раньше
+    s.src=EVENTS_SRC;
+    document.body.appendChild(s);
+  }
+  function check(cb){
+    var q=new URLSearchParams(location.search).get('gate');
+    var url='/api/subscription'+(q?'?gate='+encodeURIComponent(q):'');
+    var ctrl=window.AbortController?new AbortController():null;
+    var t=setTimeout(function(){ if(ctrl) ctrl.abort(); },8000);
+    fetch(url,{method:'POST',headers:{'content-type':'application/json'},cache:'no-store',
+      body:JSON.stringify({initData:getInitData()}),signal:ctrl?ctrl.signal:undefined})
+    .then(function(r){
+      clearTimeout(t);
+      if(r.status===403) return r.json().catch(function(){return {};}).then(function(j){ cb({subscribed:false,reason:(j&&j.reason)||'denied'}); });
+      if(!r.ok) throw new Error('http');
+      return r.json().then(function(j){ cb(j||{subscribed:true}); });
+    })
+    .catch(function(){ clearTimeout(t); cb({subscribed:true,failOpen:true}); });
+  }
+  function show(res){
+    var T=document.getElementById('gateTitle'),X=document.getElementById('gateText'),N=document.getElementById('gateNote');
+    gate.className='gate';
+    if(res.reason==='expired'){
+      T.textContent='Откройте афишу заново';
+      X.textContent='Окно открыто слишком давно. Закройте его и откройте афишу снова, мы проверим подписку на канал.';
+    }
+    N.textContent = res.reason==='no_init_data' ? 'Откройте афишу из Telegram: так мы увидим вашу подписку.' : '';
+    document.getElementById('gateSub').disabled=false;
+    document.getElementById('gateRecheck').disabled=false;
+  }
+  function decide(res){ if(res && res.subscribed) startApp(); else show(res||{}); }
+  document.getElementById('gateSub').addEventListener('click',function(){
+    try{ window.AfishaLinks.openTg(CHANNEL_URL); }catch(e){ location.href=CHANNEL_URL; }
+  });
+  document.getElementById('gateRecheck').addEventListener('click',function(){
+    var b=this,N=document.getElementById('gateNote');
+    b.disabled=true; N.textContent='Проверяем…';
+    check(function(res){
+      if(res && res.subscribed) return startApp();
+      b.disabled=false;
+      N.textContent = res && res.reason==='no_init_data' ? 'Откройте афишу из Telegram: так мы увидим вашу подписку.' : 'Пока подписки не видно. Подпишитесь на канал и нажмите кнопку ещё раз.';
+    });
+  });
+  function begin(){
+    try{
+      var tw=tgw();
+      if(tw && tw.initData){ document.documentElement.classList.add('in-telegram'); document.body.classList.add('in-telegram'); tw.ready(); tw.expand(); }
+      gate.className='gate is-checking';
+      check(decide);
+    }catch(e){ startApp(); }
+  }
+  // initData появляется после загрузки telegram-web-app.js (async): ждём до 2,5 с, потом решаем по тому, что есть.
+  if(getInitData()) begin();
+  else{
+    var fired=false; var go=function(){ if(fired) return; fired=true; begin(); };
+    window.addEventListener('load',go); setTimeout(go,2500);
+  }
+})();
+</script>
+<script type="text/plain" id="appCode">
+// ---------- Живые события: AFISHA_DATA из events.js ----------
+const DATA = window.AFISHA_DATA || {period:{start:'2026-11-30',end:'2027-01-31'},week:{start:'2026-11-30',end:'2026-12-06',title:'30 ноября – 6 декабря'},events:[]};
+const GROUPS = {
+  age:['Все события','0+','3+','6+','Для мам','Мама+малыш'],
+  district:['САО','СЗАО','ЦАО'],
+  rubric:['Музеи','Театры','Мастер-классы','Библиотеки','Концерты','Спорт','Праздники и экскурсии','Новый год'],
+  price:['Бесплатно','Платно','до 1\u00a0000\u00a0₽','1\u00a0000–2\u00a0000\u00a0₽','от 2\u00a0000\u00a0₽'],
+};
+const MONTHS=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const WD=['вс','пн','вт','ср','чт','пт','сб'];
+const WDT=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+
+function parseISO(s){
+  const [y,m,d]=s.split('-').map(Number);
+  return new Date(y,m-1,d);
+}
+function toISO(dt){
+  return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+}
+function addDays(dt,n){ return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()+n); }
+function mondayOf(dt){
+  return addDays(dt, -((dt.getDay()+6)%7));
+}
+
+const PERIOD_START=parseISO((DATA.period&&DATA.period.start)||'2026-11-30');
+const PERIOD_END=parseISO((DATA.period&&DATA.period.end)||'2027-01-31');
+const EVENTS=DATA.events||[];
+const FIRST_MONDAY=mondayOf(PERIOD_START);
+const LAST_MONDAY=mondayOf(PERIOD_END);
+
+function eventOnDay(e,id){
+  if(e.date) return e.date===id;
+  if(e.dateStart && e.dateEnd) return e.dateStart<=id && id<=e.dateEnd;
+  return false;
+}
+function eventMatchesFilters(e){
+  return ageOk(e) && (!state.district.size || state.district.has(e.okrug)) && rubricOk(e) && priceOk(e);
+}
+function dayHasEvents(id){ return EVENTS.some(e=>eventOnDay(e,id)); }
+function dayHasVisibleEvents(id){ return EVENTS.some(e=>eventOnDay(e,id) && eventMatchesFilters(e)); }
+
+function defaultDate(){
+  const today=toISO(new Date());
+  if(today>=toISO(PERIOD_START) && today<=toISO(PERIOD_END) && dayHasEvents(today)) return today;
+  if(today>=toISO(PERIOD_START) && today<=toISO(PERIOD_END)) return today;
+  const first=EVENTS.map(e=>e.date||e.dateStart).filter(Boolean).sort()[0];
+  return first||toISO(PERIOD_START);
+}
+
+function weekOf(id){ return toISO(mondayOf(parseISO(id))); }
+
+const state={
+  date:defaultDate(),
+  weekStart:weekOf(defaultDate()),
+  age:'Все события',
+  district:new Set(),
+  rubric:new Set(),
+  price:null
+};
+
+const $ = (s,r=document)=>r.querySelector(s);
+const esc = s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function visibleDays(){
+  const start=parseISO(state.weekStart);
+  const days=[];
+  for(let i=0;i<7;i++){
+    const dt=addDays(start,i);
+    const id=toISO(dt);
+    const inPeriod=dt>=PERIOD_START && dt<=PERIOD_END;
+    days.push({date:id,d:dt.getDate(),w:WD[dt.getDay()],W:WDT[dt.getDay()],month:MONTHS[dt.getMonth()],mark:inPeriod&&dayHasVisibleEvents(id),inPeriod});
+  }
+  return days;
+}
+function weekTitle(days){
+  const on=days.filter(x=>x.inPeriod);
+  const a=on[0]||days[0], b=on[on.length-1]||days[6];
+  if(a.month===b.month) return `${a.d}–${b.d} ${a.month}`;
+  return `${a.d} ${a.month} – ${b.d} ${b.month}`;
+}
+function shiftWeek(dir){
+  const next=addDays(parseISO(state.weekStart), dir*7);
+  const ns=toISO(next);
+  if(dir<0 && next<FIRST_MONDAY) return;
+  if(dir>0 && next>LAST_MONDAY) return;
+  state.weekStart=ns;
+  const days=visibleDays().filter(x=>x.inPeriod);
+  if(!days.some(x=>x.date===state.date)){
+    const withEv=days.find(x=>x.mark);
+    state.date=(withEv||days[0]||{date:state.date}).date;
+  }
+  render();
+}
+function renderTitle(days){
+  const h=$('#weekTitle');
+  if(h) h.textContent=weekTitle(days);
+  const prev=$('.week-nav[data-dir="-1"]');
+  const nxt=$('.week-nav[data-dir="1"]');
+  if(prev) prev.disabled=parseISO(state.weekStart)<=FIRST_MONDAY;
+  if(nxt) nxt.disabled=parseISO(state.weekStart)>=LAST_MONDAY;
+}
+function renderDays(){
+  const days=visibleDays();
+  renderTitle(days);
+  $('#days').innerHTML = days.map(x=>{
+    const off=x.inPeriod?'': ' disabled';
+    const sel=x.date===state.date?' sel':'';
+    const mark=x.mark?' mark':'';
+    return `<button class="day${mark}${sel}" data-date="${x.date}" aria-pressed="${x.date===state.date}"${off}><small>${x.w}</small><b>${x.d}</b></button>`;
+  }).join('');
+  const cur=days.find(x=>x.date===state.date) || days.find(x=>x.inPeriod) || days[0];
+  $('#cur').textContent = `${cur.W}, ${cur.d} ${cur.month}`;
+}
+function isOn(g,v){ const s=state[g]; return s instanceof Set ? s.has(v) : s===v; }
+function renderChips(){
+  document.querySelectorAll('[data-group]').forEach(box=>{
+    const g=box.dataset.group;
+    box.innerHTML = GROUPS[g].map(v=>`<button class="chip${isOn(g,v)?' sel':''}" data-v="${esc(v)}" aria-pressed="${isOn(g,v)}">${esc(v)}</button>`).join('');
+  });
+}
+// Правило подборок возраста (Катя 01.12.2026, 17:04–17:32): одно место — ageBucket.
+// Диапазоны («3–6», «от 3 до 6 лет») уже приходят нижней границей в e.age; здесь её не пересчитываем.
+// «от 0 до 18 месяцев» / «0–18 мес» / «до 1,5 лет» и близкие формулировки — всегда «0+».
+// Нет возраста (пусто, «не указан», «уточняйте», «для всей семьи» и т.п.): подборка «6+».
+// В текст карточки возраст не дописываем. «Все события» — без фильтра по возрасту.
+function isInfantAgeLabel(label){
+  const s=String(label||'').toLowerCase().replace(/ё/g,'е').replace(/,/g,'.');
+  if(!s) return false;
+  if(/(?:от\s*)?0\s*(?:до|[–-])\s*18\s*мес/.test(s)) return true;
+  if(/\b18\s*месяц/.test(s) || /\b18\s*мес(?:яц|\b|\.)/.test(s)) return true;
+  if(/(?:от\s*0\s*до\s*)?(?:до\s*)?1\.5\s*лет/.test(s)) return true;
+  if(/до\s+полутора\s+лет/.test(s) || /от\s*0\s*до\s*полутора/.test(s)) return true;
+  return false;
+}
+function ageBucket(e){
+  if(isInfantAgeLabel(e && e.ageLabel)) return '0+';
+  const a=e && e.age;
+  if(typeof a!=='number' || !isFinite(a)) return '6+'; // без возраста — только «6+»; текст карточки не меняем
+  if(a<3) return '0+';
+  if(a<6) return '3+';
+  if(a<18) return '6+'; // 6+ и старше до 18+; сам порог 18+ не входит
+  return 'Для мам';     // 18+ и старше
+}
+function ageOk(e){
+  if(!state.age || state.age==='Все события') return true;
+  // «Для мам» / «Мама+малыш» — по флагам (аэройога 16+ тоже в «Для мам»), не по ageBucket 18+.
+  if(state.age==='Для мам') return !!e.forMoms;
+  if(state.age==='Мама+малыш') return !!e.forMamaMalysh;
+  return ageBucket(e)===state.age;
+}
+window.ageBucket=ageBucket;
+window.mapsLink=mapsLink;
+window.openExternal=openExternal;
+function rubricOk(e){
+  const rubs=e.rubrics || (e.rubric?[e.rubric]:[]);
+  if(!state.rubric.size) return true;
+  return [...state.rubric].some(r=>rubs.includes(r));
+}
+/* Цена (фильтры «до 1 000 ₽», «1 000–2 000 ₽», «от 2 000 ₽»), разбор на клиенте по тексту e.price.
+   Нижняя цена = минимальное число с «₽/руб» (в диапазоне «от 1000 до 2500 ₽» и «3 000–5 000 ₽» — нижняя граница;
+   даты вроде «11–14 и 18.01» не считаются, «взрослый+ребёнок» берётся как написано, не делим).
+   Бесплатные (paid===false или цена 0) — только в «Бесплатно». Без цены («цена не указана», цифр с ₽ нет) —
+   видны при любом выборе ценовой кнопки-диапазона. «Бесплатно» и «Платно» работают как раньше (по e.paid). */
+const PRICE_RANGES={
+  'до 1\u00a0000\u00a0₽':[0,1000],
+  '1\u00a0000–2\u00a0000\u00a0₽':[1000,2000],
+  'от 2\u00a0000\u00a0₽':[2000,Infinity]
+};
+const PRICE_NUM='(\\d{1,3}(?:[\\s\u00a0\u202f]\\d{3})+|\\d+)';
+const PRICE_RE=new RegExp(PRICE_NUM+'(?:\\s*(?:до|[–-])\\s*'+PRICE_NUM+')?\\s*(?:₽|руб)','gi');
+function minPrice(e){
+  const t=String((e && e.price) || '');
+  let min=null, m;
+  PRICE_RE.lastIndex=0;
+  while((m=PRICE_RE.exec(t))){
+    const v=parseInt(m[1].replace(/[^\d]/g,''),10);
+    if(isFinite(v) && (min===null || v<min)) min=v;
+  }
+  return min; // null — цена не указана / не разобрана
+}
+window.minPrice=minPrice;
+function isFreeEvent(e){ return !!e && (e.paid===false || minPrice(e)===0); }
+function priceOk(e){
+  if(!state.price) return true;
+  if(state.price==='Бесплатно') return e.paid===false;
+  if(state.price==='Платно') return e.paid===true;
+  const r=PRICE_RANGES[state.price];
+  if(r){
+    if(isFreeEvent(e)) return false;
+    const v=minPrice(e);
+    if(v===null) return true; // без цены — показываем при любом выборе
+    return v>=r[0] && v<r[1];
+  }
+  return true;
+}
+// Ссылка «Как добраться» на Яндекс.Карты.
+// Координаты (если появятся в данных): маршрут rtext=~LAT,LON.
+// Иначе поиск ?text= по адресу, иначе по названию площадки.
+// rtext с текстовым адресом не используем — Карты ждут широту и долготу, из-за этого кнопка «не вела на место».
+function mapsLink(e){
+  const lat=e && e.lat, lon=e && (e.lon!=null?e.lon:e.lng);
+  const la=typeof lat==='number'?lat:parseFloat(lat);
+  const lo=typeof lon==='number'?lon:parseFloat(lon);
+  if(Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la)<=90 && Math.abs(lo)<=180){
+    return 'https://yandex.ru/maps/?rtext=~'+encodeURIComponent(la+','+lo)+'&rtt=auto';
+  }
+  let q=String((e && e.address) || '').trim() || String((e && e.venue) || '').trim();
+  if(!q) return null;
+  if(!/^(г\.\s*)?москва\b/i.test(q)) q='Москва, '+q;
+  return 'https://yandex.ru/maps/?text='+encodeURIComponent(q);
+}
+function openExternal(url, ev){
+  if(ev && !window.AfishaLinks.plainClick(ev)) return; // ctrl/средний клик — по умолчанию браузера
+  if(ev) ev.preventDefault();
+  if(!url) return;
+  window.AfishaLinks.openExt(url);
+}
+/* Запасные картинки: fallback/fallback_<slug>.png, иначе fallback/logo-channel.png.
+   Слаг сначала по названию (йога→yoga, каток→sport/коньки, театр→theatre и т.д.),
+   рубрика — запасной вариант; рубрика «Спорт» без катка → other, не коньки. */
+const RUBRIC_SLUG_ALIAS={
+  'Музеи':'museum','Театры':'theatre','Мастер-классы':'masterclass',
+  'Библиотеки':'library','Концерты':'concert','Спорт':'other',
+  'Праздники и экскурсии':'holiday','Новый год':'newyear','Для мам':'mom','Мама+малыш':'mom','Маршруты':'other'
+};
+const RUBRIC_SLUG_EXTRA={'Праздники и экскурсии':['excursion'],'Новый год':['novyi_god'],'Для мам':['dlya_mam','moms']};
+/* Выбор заменителя (Катя 02.12.2026): сначала ключевые слова названия, потом
+   описания/категории, рубрика — только запасной вариант. «Спорт» без катка
+   не означает коньки (fallback_sport — лёд).
+   Танцы: двигаемся/двигаться/движени/танц/зарядк/хореограф/балет → dance.
+   Новые 6 (Евгений/Катя 02.12.2026 10:04): йог → yoga (отдельно от yoga_mom);
+   пилатес/растяжка/стретчинг/фитнес остаются yoga_mom; капоэйра → capoeira;
+   гимнастик → gymnastics; шахмат/блиц → chess; ИТ (как слово)/программир/
+   робототехник/робот/кодинг → it_robotics; вокал/пение/петь/хор/караоке → vocal.
+   Приоритет: каток, йога, yoga_mom, танцы, новые 6 — выше «мастер-класс» и рубрик.
+   «ИТ» и «хор» — с границами слов (не «Хит», не «Хорошево»). Рубрики и forMoms не меняем. */
+const TITLE_FALLBACK_RULES=[
+  /* TH-19 (Катя/Вася 02.12.2026): точечные правила по названию, выше общих. */
+  [/возвращени[ея]\s+солнца/i,'concert'],
+  [/лучшие\s+новогодние\s+книжки/i,'library'],
+  [/новогодний\s+подсвечник\s+из\s+природного\s+материала|новогодние\s+подвески\s+с\s+природными\s+материалами/i,'masterclass'],
+  [/катк|конькобежн|коньк|конёк|конек|на льду/i,'sport'],
+  [/йог/i,'yoga'],
+  [/пилатес|растяжк|стретчинг|фитнес/i,'yoga_mom'],
+  [/двигаемся|двигаться|движени|танц|зарядк|хореограф|балет/i,'dance'],
+  [/капо[эе]йр|capoeira/i,'capoeira'],
+  [/гимнастик/i,'gymnastics'],
+  [/шахмат|блиц/i,'chess'],
+  [/(^|[^А-Яа-яЁёA-Za-z])(?:ИТ|IT)(?![А-Яа-яЁёA-Za-z])|программир|робототехник|робот|кодинг/i,'it_robotics'],
+  [/вокал|пение|караоке|(^|[^А-Яа-яЁёA-Za-z])петь(?![А-Яа-яЁёA-Za-z])|(^|[^А-Яа-яЁёA-Za-z])хор(?![оО][шШёЁ]|еограф)(?:[ауеыяи]|ом|ов(?:ой|ая|ое|ые|ого|ым|ых|ую)?|ист(?:ы|ов|ка|ок)?)?(?![А-Яа-яЁёA-Za-z])/i,'vocal'],
+  [/цирк/i,'circus'],
+  [/кино|мультфильм|мультфестиваль/i,'cinema'],
+  [/театр|спектакль|кукол|марионет|петрушеч/i,'theatre'],
+  [/концерт|музык|оркестр|филармон/i,'concert'],
+  [/экскурси[яию]\s+по\s+музе|музе[йяюе]|выставк/i,'museum'],
+  [/экскурси/i,'excursion'],
+  [/библиотек/i,'library'],
+  [/мастер-класс|поделк|лепк|рисован/i,'masterclass'],
+  [/клуб/i,'club'],
+  [/природ|ботаническ|зоопарк|дендрар/i,'nature'],
+  [/для\s+мам|мама\s+и\s+малыш|с\s+мамой/i,'mom'],
+  [/ёлк|елка|дед\s*мороз|снегур|новогодн/i,'newyear'],
+  [/праздник/i,'holiday']
+];
+function slugFromText(text){
+  const s=String(text||'');
+  for(const [re,slug] of TITLE_FALLBACK_RULES){ if(re.test(s)) return slug; }
+  return null;
+}
+const RU2LAT={'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'e','ж':'zh','з':'z','и':'i','й':'i','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'h','ц':'ts','ч':'ch','ш':'sh','щ':'sch','ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya'};
+function translitSlug(s){
+  return String(s||'').toLowerCase().split('').map(c=>RU2LAT[c]||c).join('').replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
+}
+function fallbackSlug(e){
+  const titleSlug=slugFromText(e && e.title);
+  if(titleSlug) return titleSlug;
+  const descSlug=slugFromText(e && (e.category||e.description||''));
+  if(descSlug) return descSlug;
+  const rubs=[...((e&&e.rubrics)||[])];
+  if(e&&(e.forMoms||e.forMamaMalysh)&&!rubs.includes('Для мам')) rubs.push('Для мам');
+  for(const r of rubs){
+    if(r==='Спорт' || r==='Маршруты') return 'other';
+    if(RUBRIC_SLUG_ALIAS[r]) return RUBRIC_SLUG_ALIAS[r];
+  }
+  return 'other';
+}
+function fallbackSrcs(e){
+  const slugs=[];
+  const seen={};
+  const add=s=>{ if(s&&!seen[s]){ seen[s]=1; slugs.push(s); } };
+  add(slugFromText(e && e.title));
+  add(slugFromText(e && (e.category||e.description||'')));
+  const rubs=[...((e&&e.rubrics)||[])];
+  if(e&&(e.forMoms||e.forMamaMalysh)&&!rubs.includes('Для мам')) rubs.push('Для мам');
+  for(const r of rubs){
+    if(r==='Спорт' || r==='Маршруты'){ add('other'); continue; }
+    if(RUBRIC_SLUG_ALIAS[r]) add(RUBRIC_SLUG_ALIAS[r]);
+    for(const x of (RUBRIC_SLUG_EXTRA[r]||[])) add(x);
+    const tr=translitSlug(r);
+    if(tr && tr!=='sport') add(tr);
+  }
+  if(!slugs.length) add('other');
+  const files=[];
+  for(const s of slugs){ files.push('fallback/fallback_'+s+'.webp','fallback/fallback_'+s+'.png'); }
+  files.push('fallback/logo-channel.webp','fallback/logo-channel.png');
+  return files;
+}
+function afishaFbErr(img){
+  const rest=String(img.dataset.next||'').split('|').filter(Boolean);
+  if(!rest.length){ img.onerror=null; img.style.display='none'; return; }
+  img.dataset.next=rest.slice(1).join('|');
+  img.referrerPolicy='same-origin';
+  img.src=rest[0];
+}
+window.afishaFbErr=afishaFbErr;
+window.fallbackSrcs=fallbackSrcs;
+window.fallbackSlug=fallbackSlug;
+function formatDayRu(id){
+  const dt=parseISO(id);
+  return dt.getDate()+' '+MONTHS[dt.getMonth()];
+}
+function nearestFilterDates(fromId, limit){
+  const seen={};
+  for(let i=0;i<EVENTS.length;i++){
+    const e=EVENTS[i];
+    if(!eventMatchesFilters(e)) continue;
+    const id=e.date||e.dateStart;
+    if(id && id!==fromId) seen[id]=true;
+  }
+  const dates=Object.keys(seen).sort();
+  const after=dates.filter(function(d){ return d>fromId; });
+  const before=dates.filter(function(d){ return d<fromId; });
+  if(after.length) return after.slice(0, limit);
+  return before.slice(-limit);
+}
+function emptyStateHtml(){
+  const special=(state.age==='Мама+малыш'||state.age==='Для мам')?state.age:null;
+  if(!special) return '<div class="empty">На этот выбор событий нет</div>';
+  const dates=nearestFilterDates(state.date, 5);
+  if(!dates.length) return '<div class="empty">Событий «'+esc(special)+'» в афише сейчас нет</div>';
+  const btns=dates.map(function(id){
+    return '<button type="button" class="empty-jump" data-date="'+esc(id)+'">'+esc(formatDayRu(id))+'</button>';
+  }).join('');
+  return '<div class="empty">В этот день нет событий «'+esc(special)+'». Ближайшие даты:<div class="empty-dates">'+btns+'</div></div>';
+}
+function renderCards(){
+  const list=EVENTS.filter(e=>eventOnDay(e,state.date) && eventMatchesFilters(e));
+  $('#cards').innerHTML = list.length ? list.map(e=>{
+    const mark=e.noSeats ? (e.noSeatsLabel||'мест нет') : null;
+    const meta=[e.time, e.place, e.ageLabel, e.price, mark].filter(Boolean);
+    const rub=(e.rubrics&&e.rubrics[0])||'';
+    const chain=[];
+    if(e.photoClass==='A' && e.imageUrl) chain.push(e.imageUrl);
+    chain.push.apply(chain, fallbackSrcs(e));
+    const first=chain[0];
+    const rest=chain.slice(1).join('|');
+    const ref=(e.photoClass==='A' && e.imageUrl)?'no-referrer':'same-origin';
+    const photo=`<img class="photo" src="${esc(first)}" data-next="${esc(rest)}" alt="" loading="lazy" referrerpolicy="${ref}" onerror="window.afishaFbErr(this)">`;
+    const fbKind=(e.photoClass==='A' && e.imageUrl)?'photo':'fallback';
+    return `<article class="card">
+      <div class="thumb" data-rub="${esc(rub)}" data-fallback="${fbKind}" data-photoclass="${esc(e.photoClass||'')}" aria-hidden="true">${photo}</div>
+      <div class="body">
+      <h2>${esc(e.title)}</h2>
+      <div class="meta">${meta.map(x=>esc(x)).join('<i>·</i>')}</div>
+      ${mapsLink(e)?`<a class="go" href="${esc(mapsLink(e))}" target="_blank" rel="noopener noreferrer">Как добраться</a>`:''}
+      ${e.sourceUrl?`<a class="buy" href="${esc(e.sourceUrl)}" target="_blank" rel="noopener noreferrer">Купить билет</a>`:''}
+      </div>
+    </article>`;
+  }).join('') : emptyStateHtml();
+}
+function render(){ renderDays(); renderChips(); renderCards(); syncToTop(); }
+
+function pageScrollY(){
+  return window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
+}
+function syncToTop(){
+  const btn=document.getElementById('toTop');
+  if(!btn) return;
+  const h=window.innerHeight || document.documentElement.clientHeight || 0;
+  if(h && pageScrollY()>=h*2) btn.className='to-top is-on';
+  else btn.className='to-top';
+}
+function scrollToTop(){
+  const start=pageScrollY();
+  if(!start) return;
+  const reduce=window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!reduce && document.documentElement && 'scrollBehavior' in document.documentElement.style){
+    try{ window.scrollTo({top:0,left:0,behavior:'smooth'}); return; }catch(err){}
+  }
+  if(reduce || !window.requestAnimationFrame){ window.scrollTo(0,0); return; }
+  const t0=Date.now(), dur=400;
+  function step(){
+    const p=Math.min(1,(Date.now()-t0)/dur);
+    const ease=1-(1-p)*(1-p);
+    window.scrollTo(0, Math.round(start*(1-ease)));
+    if(p<1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+window.addEventListener('scroll', syncToTop, false);
+window.addEventListener('resize', syncToTop, false);
+if(window.visualViewport){
+  window.visualViewport.addEventListener('resize', syncToTop, false);
+  window.visualViewport.addEventListener('scroll', syncToTop, false);
+}
+
+document.addEventListener('click', ev=>{
+  const topBtn=ev.target.closest('#toTop, .to-top');
+  if(topBtn){ ev.preventDefault(); scrollToTop(); return; }
+  const link=ev.target.closest('a.go, a.buy');
+  if(link && link.href){
+    openExternal(link.href, ev);
+    return;
+  }
+  const nav=ev.target.closest('.week-nav');
+  if(nav && !nav.disabled){ shiftWeek(+nav.dataset.dir); return; }
+  const d=ev.target.closest('.day');
+  if(d && !d.disabled){ state.date=d.dataset.date; return render(); }
+  const jump=ev.target.closest('.empty-jump');
+  if(jump && jump.dataset.date){ state.date=jump.dataset.date; state.weekStart=weekOf(state.date); return render(); }
+  const c=ev.target.closest('.chip'); if(!c) return;
+  const box=c.parentElement, g=box.dataset.group, mode=box.dataset.mode, v=c.dataset.v;
+  if(mode==='single') state[g]=v;
+  else if(mode==='toggle') state[g] = state[g]===v ? null : v;
+  else state[g].has(v) ? state[g].delete(v) : state[g].add(v);
+  render();
+});
+render();
+
+// Внутри Telegram: только ready/expand и скрыть макет канала. Никаких вызовов Bot API.
+(function(onLoad){ if(document.readyState==='complete') onLoad(); else window.addEventListener('load', onLoad); })(()=>{
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if(tg && tg.initData){ document.documentElement.classList.add('in-telegram'); document.body.classList.add('in-telegram'); tg.ready(); tg.expand(); }
+  if(document.documentElement.classList.contains('in-telegram')) document.body.classList.add('in-telegram');
+  // BackButton/MainButton не трогаем — только ready/expand, как и раньше.
+  syncToTop();
+});
+</script>
+<script>
+/* Кнопка «Наш канал» (TH-23/TH-24/TH-24b): настоящая ссылка <a href="https://t.me/…"> (работает и без JS),
+   JS перехватывает основной клик и касание (tap: сдвиг < 12 px, < 800 мс) и открывает канал через AfishaLinks.openTg.
+   Повтор в пределах 600 мс игнорируется: двойное касание не открывает канал дважды. */
+(function(){
+  var URL='https://t.me/afisha_deti_sao_svao';
+  var b=document.getElementById('channelBtn'); if(!b) return;
+  var last=0, sx=0, sy=0, st=0, moved=false;
+  function fire(e){
+    if(e && e.cancelable) e.preventDefault();
+    var now=Date.now(); if(now-last<600) return; last=now;
+    window.__channelOpens=(window.__channelOpens||0)+1;
+    try{ window.AfishaLinks.openTg(URL); }catch(x){ location.href=URL; }
+  }
+  b.addEventListener('touchstart',function(e){ var t=e.touches&&e.touches[0]; if(!t) return; sx=t.clientX; sy=t.clientY; st=Date.now(); moved=false; },{passive:true});
+  b.addEventListener('touchmove',function(e){ var t=e.touches&&e.touches[0]; if(t && (Math.abs(t.clientX-sx)>12 || Math.abs(t.clientY-sy)>12)) moved=true; },{passive:true});
+  b.addEventListener('touchend',function(e){ if(!moved && st && Date.now()-st<800) fire(e); st=0; });
+  b.addEventListener('click',function(e){ if(!window.AfishaLinks.plainClick(e)) return; fire(e); });
+  b.addEventListener('keydown',function(e){ if(e.key===' '||e.key==='Spacebar') fire(e); });
+})();
+</script>
+</body>
+</html>
