@@ -7,6 +7,7 @@
 <meta name="description" content="Детская афиша САО, СЗАО и ЦАО: события на месяц вперёд, как добраться и билеты.">
 <!-- Mini App. Только WebApp.ready()/expand() внутри Telegram. Меню бота, webhook и публикация отсюда не вызываются. -->
 <!-- TH-24b: копия telegram-web-app.js с нашего домена (vendor/, скачана 03.12.2026 11:39 МСК, md5 59551cf10698164710f684b1eafd8b4f); если не загрузилась — внешняя, без блокировки рендера -->
+<script src="img/index.js?v=th28"></script>
 <script src="vendor/telegram-web-app.js" async onerror="(function(){var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;document.head.appendChild(s);})()"></script>
 <script>
 /* TH-24b. Общий надёжный путь для всех ссылок наружу (кнопка «Наш канал», «Подписаться», «Как добраться», «Купить билет»).
@@ -216,7 +217,9 @@ body.in-telegram .statusbar, body.in-telegram .chhead{display:none}
 .card .thumb[data-rub="Праздники и экскурсии"][data-fallback="rubric"]{background:#6a4a1e}
 .card .thumb[data-rub="Новый год"][data-fallback="rubric"]{background:#5a2430}
 .card .thumb[data-rub="Маршруты"][data-fallback="rubric"]{background:#1c3354}
-.card .thumb .photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;display:block}
+.card .thumb .photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;display:block;transition:opacity .2s}
+.card .thumb .photo.pending{opacity:0}
+.card .thumb.has-bg{background-size:cover;background-position:center;background-repeat:no-repeat}
 .card .thumb .site-ico{width:78%;height:78%;object-fit:contain;display:block}
 .card .thumb .rub-mark{font-weight:700;font-size:calc(var(--u)*44);line-height:1;letter-spacing:-0.04em;opacity:.92}
 .card .body{flex:1;min-width:0}
@@ -375,7 +378,7 @@ window.BG_SRC={2:'bg/miniapp_theatre_2_v8.webp','2v10':'bg/miniapp_theatre_2_v10
    Параметр ?gate=force|off только пересылается на сервер; решает сервер, и только на тестовом воркере. */
 (function(){
   var CHANNEL_URL='https://t.me/afisha_deti_sao_svao';
-  var EVENTS_SRC="events.js?v=558424cbd01d";
+  var EVENTS_SRC="events.js?v=46d29db125ce";
   var gate=document.getElementById('gate');
   var started=false;
   function tgw(){ return window.Telegram && window.Telegram.WebApp; }
@@ -798,9 +801,22 @@ function afishaFbErr(img){
   const rest=String(img.dataset.next||'').split('|').filter(Boolean);
   if(!rest.length){ img.onerror=null; img.style.display='none'; return; }
   img.dataset.next=rest.slice(1).join('|');
-  img.referrerPolicy='same-origin';
+  img.referrerPolicy=/^https?:/.test(rest[0])?'no-referrer':'same-origin';
   img.src=rest[0];
 }
+// TH-28: локальные копии картинок (img/<hash>.webp, список в img/index.js); хэш cyrb53 от imageUrl = tools/mirror_images.py
+function cyrb53(str){
+  let h1=0xdeadbeef, h2=0x41c6ce57;
+  for(let i=0;i<str.length;i++){ const ch=str.charCodeAt(i); h1=Math.imul(h1^ch,2654435761); h2=Math.imul(h2^ch,1597334677); }
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+  h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return (4294967296*(2097151&h2)+(h1>>>0)).toString(16);
+}
+function localImg(url){
+  const set=window.AFISHA_IMG; if(!set||!url) return null;
+  const k=cyrb53(String(url)); return set[k]?('img/'+k+'.webp'):null;
+}
+window.localImg=localImg;
 window.afishaFbErr=afishaFbErr;
 window.fallbackSrcs=fallbackSrcs;
 window.fallbackSlug=fallbackSlug;
@@ -839,16 +855,23 @@ function renderCards(){
     const mark=e.noSeats ? (e.noSeatsLabel||'мест нет') : null;
     const meta=[e.time, e.place, e.ageLabel, e.price, mark].filter(Boolean);
     const rub=(e.rubrics&&e.rubrics[0])||'';
+    // TH-28: относительные /ph/... → ph/... (иначе на зеркале в подпапке GitHub Pages — 404)
+    const imgUrl=(e.imageUrl&&/^\/(?!\/)/.test(e.imageUrl))?e.imageUrl.slice(1):e.imageUrl;
+    const hasPhoto=(e.photoClass==='A' && imgUrl);
+    const fbs=fallbackSrcs(e);
     const chain=[];
-    if(e.photoClass==='A' && e.imageUrl) chain.push(e.imageUrl);
-    chain.push.apply(chain, fallbackSrcs(e));
+    // TH-28: фото = локальная копия (если есть) → внешний URL; заглушка-иллюстрация лежит ПОД фото как фон,
+    // поэтому пустого прямоугольника не бывает, даже если внешний хост завис (bilet.mos.ru из РФ), а не отдал ошибку.
+    if(hasPhoto){ const l=localImg(e.imageUrl); if(l) chain.push(l); chain.push(imgUrl); }
+    else chain.push.apply(chain, fbs);
     const first=chain[0];
     const rest=chain.slice(1).join('|');
-    const ref=(e.photoClass==='A' && e.imageUrl)?'no-referrer':'same-origin';
-    const photo=`<img class="photo" src="${esc(first)}" data-next="${esc(rest)}" alt="" loading="lazy" referrerpolicy="${ref}" onerror="window.afishaFbErr(this)">`;
-    const fbKind=(e.photoClass==='A' && e.imageUrl)?'photo':'fallback';
+    const ref=/^https?:/.test(first)?'no-referrer':'same-origin';
+    const photo=`<img class="photo${hasPhoto?' pending':''}" src="${esc(first)}" data-next="${esc(rest)}" alt="" loading="lazy" decoding="async" referrerpolicy="${ref}" onload="this.classList.remove('pending')" onerror="window.afishaFbErr(this)">`;
+    const fbKind=hasPhoto?'photo':'fallback';
+    const bg=hasPhoto?` style="background-image:url('${esc(fbs[0])}')"`:'';
     return `<article class="card">
-      <div class="thumb" data-rub="${esc(rub)}" data-fallback="${fbKind}" data-photoclass="${esc(e.photoClass||'')}" aria-hidden="true">${photo}</div>
+      <div class="thumb${hasPhoto?' has-bg':''}"${bg} data-rub="${esc(rub)}" data-fallback="${fbKind}" data-photoclass="${esc(e.photoClass||'')}" aria-hidden="true">${photo}</div>
       <div class="body">
       <h2>${esc(e.title)}</h2>
       <div class="meta">${meta.map(x=>esc(x)).join('<i>·</i>')}</div>
