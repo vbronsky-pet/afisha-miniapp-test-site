@@ -475,6 +475,16 @@ function parseISO(s){
 function toISO(dt){
   return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
 }
+/* Календарная дата «сегодня» по Москве, не по поясу устройства (TH-27). */
+function todayISO(){
+  try{
+    const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+    const g=t=>parts.find(p=>p.type===t).value;
+    return g('year')+'-'+g('month')+'-'+g('day');
+  }catch(err){
+    return toISO(new Date());
+  }
+}
 function addDays(dt,n){ return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()+n); }
 function mondayOf(dt){
   return addDays(dt, -((dt.getDay()+6)%7));
@@ -498,18 +508,30 @@ function dayHasEvents(id){ return EVENTS.some(e=>eventOnDay(e,id)); }
 function dayHasVisibleEvents(id){ return EVENTS.some(e=>eventOnDay(e,id) && eventMatchesFilters(e)); }
 
 function defaultDate(){
-  const today=toISO(new Date());
-  if(today>=toISO(PERIOD_START) && today<=toISO(PERIOD_END) && dayHasEvents(today)) return today;
-  if(today>=toISO(PERIOD_START) && today<=toISO(PERIOD_END)) return today;
-  const first=EVENTS.map(e=>e.date||e.dateStart).filter(Boolean).sort()[0];
-  return first||toISO(PERIOD_START);
+  const today=todayISO();
+  const ps=toISO(PERIOD_START), pe=toISO(PERIOD_END);
+  if(today>=ps && today<=pe) return today;
+  if(today<ps) return ps;
+  return pe;
+}
+/* Нижняя граница ленты: сегодня (МСК), но не раньше начала периода. */
+function stripStartMin(){
+  const today=todayISO(), ps=toISO(PERIOD_START);
+  return today>ps ? today : ps;
+}
+/* Если дата в текущей неделе (после сегодня) — лента с сегодня; если в будущей — с понедельника той недели. */
+function initialWeekStart(id){
+  const min=stripStartMin();
+  if(!id || id<min) return min;
+  const mon=toISO(mondayOf(parseISO(id)));
+  return mon>min ? mon : min;
 }
 
 function weekOf(id){ return toISO(mondayOf(parseISO(id))); }
 
 const state={
   date:defaultDate(),
-  weekStart:weekOf(defaultDate()),
+  weekStart:initialWeekStart(defaultDate()),
   age:'Все события',
   district:new Set(),
   rubric:new Set(),
@@ -520,12 +542,16 @@ const $ = (s,r=document)=>r.querySelector(s);
 const esc = s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 function visibleDays(){
-  const start=parseISO(state.weekStart);
+  const min=stripStartMin();
+  let startId=state.weekStart<min ? min : state.weekStart;
+  const start=parseISO(startId);
   const days=[];
   for(let i=0;i<7;i++){
     const dt=addDays(start,i);
     const id=toISO(dt);
+    if(id<min) continue;
     const inPeriod=dt>=PERIOD_START && dt<=PERIOD_END;
+    if(!inPeriod && id>toISO(PERIOD_END)) break;
     days.push({date:id,d:dt.getDate(),w:WD[dt.getDay()],W:WDT[dt.getDay()],month:MONTHS[dt.getMonth()],mark:inPeriod&&dayHasVisibleEvents(id),inPeriod});
   }
   return days;
@@ -537,10 +563,14 @@ function weekTitle(days){
   return `${a.d} ${a.month} – ${b.d} ${b.month}`;
 }
 function shiftWeek(dir){
-  const next=addDays(parseISO(state.weekStart), dir*7);
-  const ns=toISO(next);
-  if(dir<0 && next<FIRST_MONDAY) return;
-  if(dir>0 && next>LAST_MONDAY) return;
+  const min=stripStartMin();
+  const pe=toISO(PERIOD_END);
+  let ns=toISO(addDays(parseISO(state.weekStart<min?min:state.weekStart), dir*7));
+  if(dir<0){
+    if(state.weekStart<=min) return;
+    if(ns<min) ns=min;
+  }
+  if(dir>0 && ns>pe) return;
   state.weekStart=ns;
   const days=visibleDays().filter(x=>x.inPeriod);
   if(!days.some(x=>x.date===state.date)){
@@ -554,8 +584,9 @@ function renderTitle(days){
   if(h) h.textContent=weekTitle(days);
   const prev=$('.week-nav[data-dir="-1"]');
   const nxt=$('.week-nav[data-dir="1"]');
-  if(prev) prev.disabled=parseISO(state.weekStart)<=FIRST_MONDAY;
-  if(nxt) nxt.disabled=parseISO(state.weekStart)>=LAST_MONDAY;
+  const min=stripStartMin();
+  if(prev) prev.disabled=(state.weekStart<=min);
+  if(nxt) nxt.disabled=toISO(addDays(parseISO(state.weekStart<min?min:state.weekStart),7))>toISO(PERIOD_END);
 }
 function renderDays(){
   const days=visibleDays();
@@ -786,8 +817,9 @@ function nearestFilterDates(fromId, limit){
     if(id && id!==fromId) seen[id]=true;
   }
   const dates=Object.keys(seen).sort();
-  const after=dates.filter(function(d){ return d>fromId; });
-  const before=dates.filter(function(d){ return d<fromId; });
+  const min=stripStartMin();
+  const after=dates.filter(function(d){ return d>fromId && d>=min; });
+  const before=dates.filter(function(d){ return d<fromId && d>=min; });
   if(after.length) return after.slice(0, limit);
   return before.slice(-limit);
 }
@@ -827,6 +859,23 @@ function renderCards(){
   }).join('') : emptyStateHtml();
 }
 function render(){ renderDays(); renderChips(); renderCards(); syncToTop(); }
+
+/* Если афишу оставили открытой через полночь по Москве — сдвинуть ленту и выбор на сегодня. */
+function clampPastToToday(){
+  const min=stripStartMin();
+  const pe=toISO(PERIOD_END);
+  let changed=false;
+  if(state.date<min){ state.date=min<=pe?min:pe; changed=true; }
+  if(state.weekStart<min){ state.weekStart=min; changed=true; }
+  return changed;
+}
+function onTodayMaybeChanged(){
+  if(clampPastToToday()) render();
+}
+document.addEventListener('visibilitychange',function(){ if(!document.hidden) onTodayMaybeChanged(); });
+window.addEventListener('focus',onTodayMaybeChanged);
+window.todayISO=todayISO;
+window.stripStartMin=stripStartMin;
 
 function pageScrollY(){
   return window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
@@ -873,9 +922,18 @@ document.addEventListener('click', ev=>{
   const nav=ev.target.closest('.week-nav');
   if(nav && !nav.disabled){ shiftWeek(+nav.dataset.dir); return; }
   const d=ev.target.closest('.day');
-  if(d && !d.disabled){ state.date=d.dataset.date; return render(); }
+  if(d && !d.disabled){
+    const min=stripStartMin();
+    state.date=d.dataset.date<min?min:d.dataset.date;
+    return render();
+  }
   const jump=ev.target.closest('.empty-jump');
-  if(jump && jump.dataset.date){ state.date=jump.dataset.date; state.weekStart=weekOf(state.date); return render(); }
+  if(jump && jump.dataset.date){
+    const min=stripStartMin();
+    state.date=jump.dataset.date<min?min:jump.dataset.date;
+    state.weekStart=initialWeekStart(state.date);
+    return render();
+  }
   const c=ev.target.closest('.chip'); if(!c) return;
   const box=c.parentElement, g=box.dataset.group, mode=box.dataset.mode, v=c.dataset.v;
   if(mode==='single') state[g]=v;
