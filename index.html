@@ -7,7 +7,7 @@
 <meta name="description" content="Детская афиша САО, СЗАО и ЦАО: события на месяц вперёд, как добраться и билеты.">
 <!-- Mini App. Только WebApp.ready()/expand() внутри Telegram. Меню бота, webhook и публикация отсюда не вызываются. -->
 <!-- TH-24b: копия telegram-web-app.js с нашего домена (vendor/, скачана 03.12.2026 11:39 МСК, md5 59551cf10698164710f684b1eafd8b4f); если не загрузилась — внешняя, без блокировки рендера -->
-<script src="img/index.js?v=th28"></script>
+<script src="img/index.js?v=36008b4dbe14"></script>
 <script src="vendor/telegram-web-app.js" async onerror="(function(){var s=document.createElement('script');s.src='https://telegram.org/js/telegram-web-app.js';s.async=true;document.head.appendChild(s);})()"></script>
 <script>
 /* TH-24b. Общий надёжный путь для всех ссылок наружу (кнопка «Наш канал», «Подписаться», «Как добраться», «Купить билет»).
@@ -378,7 +378,7 @@ window.BG_SRC={2:'bg/miniapp_theatre_2_v8.webp','2v10':'bg/miniapp_theatre_2_v10
    Параметр ?gate=force|off только пересылается на сервер; решает сервер, и только на тестовом воркере. */
 (function(){
   var CHANNEL_URL='https://t.me/afisha_deti_sao_svao';
-  var EVENTS_SRC="events.js?v=46d29db125ce";
+  var EVENTS_SRC="events.js?v=751f7f4e48e9";
   var gate=document.getElementById('gate');
   var started=false;
   function tgw(){ return window.Telegram && window.Telegram.WebApp; }
